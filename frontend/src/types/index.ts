@@ -29,3 +29,15 @@ export interface Preset {
   particleCount: number;
   initialConfig: 'dam' | 'drop' | 'fountain' | 'wave';
 }
+
+export type MilestoneType = 'impact' | 'peak_velocity' | 'settling' | 'splash' | 'wave_peak';
+
+export interface Milestone {
+  id: number;
+  frame: number;
+  type: MilestoneType;
+  label: string;
+  description: string;
+  value: number;
+  timestamp: number;
+}
