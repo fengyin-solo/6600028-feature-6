@@ -37,6 +37,7 @@ export const useFluidStore = defineStore('fluid', {
     _activeMilestone: null as Milestone | null,
     _pauseTimeoutId: null as number | null,
     _velocityHistory: [] as number[],
+    _isReplaying: false,
   }),
   getters: {
     particleArray: (state) => state.engine?.particles ?? [],
@@ -57,20 +58,12 @@ export const useFluidStore = defineStore('fluid', {
     milestoneMeta: () => MILESTONE_META,
   },
   actions: {
-    initSimulation(preset?: Preset) {
-      if (preset) {
-        this.currentPreset = preset
-        this.params = { ...DEFAULT_PARAMS, ...preset.params }
-        this.particleCount = preset.particleCount
-      }
+    _resetEngineState(keepMilestones = false) {
       const canvas = { width: 800, height: 500 }
       this.engine = new SPHEngine(this.particleCount, canvas.width, canvas.height, this.params)
       this.engine.initParticles(this.currentPreset.initialConfig, this.particleCount)
       this.frameCount = 0
       this.fps = 0
-      this.milestones = []
-      this._milestoneIdCounter = 0
-      this._lastMilestoneFrame = 0
       this._prevAvgVelocity = 0
       this._peakVelocity = 0
       this._peakVelocityFrame = 0
@@ -81,6 +74,20 @@ export const useFluidStore = defineStore('fluid', {
         clearTimeout(this._pauseTimeoutId)
         this._pauseTimeoutId = null
       }
+      if (!keepMilestones) {
+        this.milestones = []
+        this._milestoneIdCounter = 0
+        this._lastMilestoneFrame = 0
+      }
+    },
+    initSimulation(preset?: Preset) {
+      if (preset) {
+        this.currentPreset = preset
+        this.params = { ...DEFAULT_PARAMS, ...preset.params }
+        this.particleCount = preset.particleCount
+      }
+      this._isReplaying = false
+      this._resetEngineState(false)
     },
     _addMilestone(type: MilestoneType, description: string, value: number) {
       const minFrameGap = 30
@@ -110,6 +117,7 @@ export const useFluidStore = defineStore('fluid', {
       }
     },
     _detectMilestones() {
+      if (this._isReplaying) return
       if (!this.engine || this.engine.particles.length === 0) return
       const particles = this.engine.particles
       const avgV = this.avgVelocity as number
@@ -180,6 +188,7 @@ export const useFluidStore = defineStore('fluid', {
     },
     start() {
       if (this.isRunning || !this.engine) return
+      this._isReplaying = false
       this.isRunning = true
       this._lastTime = performance.now()
       this._fpsAccum = 0
@@ -243,7 +252,8 @@ export const useFluidStore = defineStore('fluid', {
     jumpToMilestone(milestone: Milestone) {
       if (!this.engine) return
       this.stop()
-      this.initSimulation(this.currentPreset)
+      this._isReplaying = true
+      this._resetEngineState(true)
       while (this.frameCount < milestone.frame) {
         const subSteps = 3
         for (let s = 0; s < subSteps; s++) {
@@ -251,6 +261,7 @@ export const useFluidStore = defineStore('fluid', {
         }
         this.frameCount++
       }
+      this._activeMilestone = milestone
     },
     clearMilestones() {
       this.milestones = []
